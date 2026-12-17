@@ -1,0 +1,6 @@
+{
+  "name": "RainForge Studio",
+  "description": "Studio workspace for developing, previewing, and packaging Rain World mods with GitHub Actions release automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
