@@ -21,7 +21,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="BepInEx.BaseLib" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.BaseLib" Version="5.4.21" PrivateAssets="all" Condition="!Exists('$(RainWorldLibs)/BepInEx.dll')" />
+    <Reference Include="BepInEx" Condition="Exists('$(RainWorldLibs)/BepInEx.dll')">
+      <HintPath>$(RainWorldLibs)/BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

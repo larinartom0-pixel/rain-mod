@@ -12,7 +12,7 @@ interface CodeWorkspaceProps {
 const GROUP_LABELS: Record<FileGroup, string> = {
   code: 'C# Код',
   config: 'Конфігурація та проєкт',
-  github: 'GitHub Білдер',
+  github: 'Білдер та скрипти',
 };
 
 function getFileIcon(language: FileLanguage) {
@@ -31,11 +31,12 @@ function inferLanguage(path: string): FileLanguage {
   if (path.endsWith('.json')) return 'json';
   if (path.endsWith('.csproj') || path.endsWith('.xml')) return 'xml';
   if (path.endsWith('.yml') || path.endsWith('.yaml')) return 'yaml';
+  if (path.endsWith('.bat') || path.endsWith('.cmd')) return 'batch';
   return 'markdown';
 }
 
 function inferGroup(path: string): FileGroup {
-  if (path.startsWith('.github/')) return 'github';
+  if (path.startsWith('.github/') || path.endsWith('.bat')) return 'github';
   if (path.endsWith('.cs')) return 'code';
   return 'config';
 }

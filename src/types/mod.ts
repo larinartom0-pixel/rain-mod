@@ -2,7 +2,7 @@ export type WorkspaceSection = 'code' | 'sprites' | 'builder' | 'testing';
 
 export type ModTemplateType = 'bepinex' | 'slugbase' | 'blank';
 
-export type FileLanguage = 'csharp' | 'json' | 'xml' | 'yaml' | 'markdown';
+export type FileLanguage = 'csharp' | 'json' | 'xml' | 'yaml' | 'markdown' | 'batch';
 
 export type FileGroup = 'code' | 'config' | 'github';
 

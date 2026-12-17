@@ -19,6 +19,7 @@ import {
 import { downloadModZip } from './utils/exportZip';
 import { createOverseerGlyphSprite } from './utils/pixelSprites';
 import {
+  generateBuildBat,
   generateCsproj,
   generateGithubWorkflow,
   generateModinfoJson,
@@ -30,7 +31,7 @@ import {
 
 const STORAGE_KEY = 'rainforge_studio_mods_v2';
 const BUNDLE_REV_KEY = 'rainforge_studio_bundle_rev';
-const CURRENT_BUNDLE_REV = 'living-cycles-repo-sync-3';
+const CURRENT_BUNDLE_REV = 'living-cycles-local-bat-4';
 const LEGACY_STORAGE_KEY = 'rainforge_studio_mods_v1';
 const DEMO_MOD_IDS = new Set(['mod-echoes-iterator', 'mod-mossbound-slugcat']);
 
@@ -149,6 +150,20 @@ export default function App() {
           author: payload.author,
           description: payload.description,
           requirements,
+        }),
+        updatedAt: today,
+      },
+      {
+        id: `${modId}-bat`,
+        path: 'build_mod.bat',
+        name: 'build_mod.bat',
+        language: 'batch',
+        group: 'github',
+        content: generateBuildBat({
+          modId,
+          assemblyName,
+          version,
+          targetFramework: 'net48',
         }),
         updatedAt: today,
       },
@@ -442,6 +457,21 @@ export default function App() {
               assemblyName,
               version: nextVersion,
               builderConfig: mod.builderConfig,
+            }),
+            updatedAt: today,
+          };
+        }
+        if (f.path === 'build_mod.bat') {
+          const csprojFile = mod.files.find((cf) => cf.path.endsWith('.csproj'));
+          const assemblyName =
+            csprojFile?.name.replace('.csproj', '') || toAssemblyName(mod.name);
+          return {
+            ...f,
+            content: generateBuildBat({
+              modId: mod.modId,
+              assemblyName,
+              version: nextVersion,
+              targetFramework: mod.builderConfig.targetFramework,
             }),
             updatedAt: today,
           };

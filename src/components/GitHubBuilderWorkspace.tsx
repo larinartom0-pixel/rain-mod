@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, GitBranch, Package, Rocket } from 'lucide-react';
+import { Check, Copy, GitBranch, Package, Rocket, Terminal } from 'lucide-react';
 import { BuilderConfig, RainWorldMod } from '../types/mod';
 
 interface GitHubBuilderWorkspaceProps {
@@ -24,16 +24,21 @@ export function GitHubBuilderWorkspace({
   const [releaseSummary, setReleaseSummary] = useState('');
   const [copiedWorkflow, setCopiedWorkflow] = useState(false);
   const [copiedCommands, setCopiedCommands] = useState(false);
+  const [copiedBat, setCopiedBat] = useState(false);
 
   const workflowFile = mod.files.find((f) => f.path === '.github/workflows/release.yml');
+  const batFile = mod.files.find((f) => f.path === 'build_mod.bat');
   const gitCommands = `git add .\ngit commit -m "Release v${mod.version}"\ngit tag v${mod.version}\ngit push origin main --tags`;
 
-  const handleCopy = async (text: string, which: 'workflow' | 'commands') => {
+  const handleCopy = async (text: string, which: 'workflow' | 'commands' | 'bat') => {
     try {
       await navigator.clipboard.writeText(text);
       if (which === 'workflow') {
         setCopiedWorkflow(true);
         setTimeout(() => setCopiedWorkflow(false), 1600);
+      } else if (which === 'bat') {
+        setCopiedBat(true);
+        setTimeout(() => setCopiedBat(false), 1600);
       } else {
         setCopiedCommands(true);
         setTimeout(() => setCopiedCommands(false), 1600);
@@ -58,10 +63,10 @@ export function GitHubBuilderWorkspace({
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-5">
           <div>
             <h2 className="text-xl font-bold text-slate-100">
-              GitHub Actions Білдер та Релізи
+              Локальна збірка на ПК (build_mod.bat) та Релізи
             </h2>
             <p className="text-sm text-slate-400 mt-1">
-              Компіляція C#-коду в .dll на серверах GitHub і публікація готового .zip архіву у вкладку Releases при кожному новому тегу.
+              Завантаж архів через кнопку вгорі, закинь 5 ігрових DLL у папку refs\ (або батник сам знайде Steam-папку Rain World) та запусти build_mod.bat.
             </p>
           </div>
           <div className="text-xs text-slate-400 font-mono tabular-nums">
@@ -192,6 +197,61 @@ export function GitHubBuilderWorkspace({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Local Windows Builder (.bat) */}
+        <div className="rounded-lg border border-slate-800 bg-[#111720] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+              <Terminal className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+              <span>Локальний білдер build_mod.bat (Windows)</span>
+            </div>
+            {batFile && (
+              <button
+                type="button"
+                onClick={() => handleCopy(batFile.content, 'bat')}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md whitespace-nowrap"
+              >
+                {copiedBat ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                    <span>Скопійовано</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Копіювати build_mod.bat</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          <div className="p-5 space-y-3 text-xs text-slate-300 border-b border-slate-800">
+            <p>
+              <strong className="text-slate-100">Крок 1:</strong> Натисни <span className="text-cyan-300 font-medium">Завантажити .zip</span> вгорі та розпакуй архів у будь-яку папку на ПК.
+            </p>
+            <p>
+              <strong className="text-slate-100">Крок 2:</strong> Закинь ці 5 файлів у папку <span className="font-mono text-cyan-300">refs\</span> (поруч із <span className="font-mono">build_mod.bat</span>) або залиш порожньою, якщо Rain World у Steam — батник скопіює сам:
+            </p>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px] text-slate-300 bg-[#0B0F14] p-3 rounded border border-slate-800">
+              <li>PUBLIC-Assembly-CSharp.dll <span className="text-slate-500">(BepInEx\utils\)</span></li>
+              <li>HOOKS-Assembly-CSharp.dll <span className="text-slate-500">(BepInEx\plugins\)</span></li>
+              <li>UnityEngine.dll <span className="text-slate-500">(RainWorld_Data\Managed\)</span></li>
+              <li>UnityEngine.CoreModule.dll <span className="text-slate-500">(RainWorld_Data\Managed\)</span></li>
+              <li>UnityEngine.JSONSerializeModule.dll <span className="text-slate-500">(Managed\)</span></li>
+              <li>BepInEx.dll <span className="text-slate-500">(опціонально з BepInEx\core\)</span></li>
+            </ul>
+            <p>
+              <strong className="text-slate-100">Крок 3:</strong> Запусти <span className="font-mono text-cyan-300">build_mod.bat</span> — він збере <span className="font-mono">build_output\{mod.modId}\</span> і сам встановить мод у гру, якщо знайде папку Rain World.
+            </p>
+          </div>
+
+          {batFile && (
+            <pre className="p-4 bg-[#0B0F14] font-mono text-xs text-slate-300 overflow-x-auto max-h-64 leading-6">
+              {batFile.content}
+            </pre>
+          )}
         </div>
 
         {/* Git Commands */}

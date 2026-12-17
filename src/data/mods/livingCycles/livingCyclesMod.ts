@@ -5,6 +5,7 @@ import {
   createWandererEmblemSprite,
 } from '../../../utils/pixelSprites';
 import {
+  generateBuildBat,
   generateCsproj,
   generateGithubWorkflow,
   generateModinfoJson,
@@ -190,6 +191,20 @@ export function buildLivingCyclesMod(): RainWorldMod {
         language: 'markdown',
         group: 'config',
         content: LIVING_CYCLES_README,
+        updatedAt: '2026-12-17',
+      },
+      {
+        id: 'lc-bat',
+        path: 'build_mod.bat',
+        name: 'build_mod.bat',
+        language: 'batch',
+        group: 'github',
+        content: generateBuildBat({
+          modId: 'living.cycles',
+          assemblyName: 'LivingCycles',
+          version: '0.1.0',
+          targetFramework: 'net48',
+        }),
         updatedAt: '2026-12-17',
       },
       {
