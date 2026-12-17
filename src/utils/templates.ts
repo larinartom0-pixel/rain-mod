@@ -79,6 +79,7 @@ export function generateCsproj(params: {
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <DebugType>${builderConfig.includePdb ? 'portable' : 'none'}</DebugType>
+    <RainWorldLibs Condition="'$(RainWorldLibs)' == '' And Exists('../../refs')">../../refs</RainWorldLibs>
     <RainWorldLibs Condition="'$(RainWorldLibs)' == ''">refs</RainWorldLibs>
   </PropertyGroup>
 

@@ -1,0 +1,10 @@
+{
+  "id": "living.cycles",
+  "name": "Living Cycles",
+  "version": "0.1.0",
+  "authors": "RainForge Team",
+  "description": "Живі цикли: 8-10 автономних слізнекотів із різних (навіть модових) кампаній у світі та притулках, динамічна карма, розумний паркур, жести лапою та Кооп-слоти до 4 гравців.",
+  "requirements": [],
+  "requirements_names": [],
+  "checksum_override_version": false
+}

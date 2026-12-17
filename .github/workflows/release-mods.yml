@@ -1,0 +1,97 @@
+name: Build & Release Rain World Mods
+
+on:
+  push:
+    branches:
+      - "main"
+      - "master"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-mods:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Prepare Rain World Reference DLLs
+        env:
+          RAINWORLD_REFS_URL: ${{ secrets.RAINWORLD_REFS_URL }}
+        run: |
+          mkdir -p refs
+          if [ -n "$RAINWORLD_REFS_URL" ]; then
+            curl -L "$RAINWORLD_REFS_URL" -o refs.zip
+            unzip -o refs.zip -d refs
+          fi
+          if [ ! -f "refs/Assembly-CSharp.dll" ] && [ ! -f "refs/PUBLIC-Assembly-CSharp.dll" ]; then
+            echo "::error::Missing Rain World DLLs in refs/! Add PUBLIC-Assembly-CSharp.dll (or Assembly-CSharp.dll), HOOKS-Assembly-CSharp.dll, UnityEngine.dll, UnityEngine.CoreModule.dll, and UnityEngine.JSONSerializeModule.dll into refs/ in this repo (or set RAINWORLD_REFS_URL secret)."
+            exit 1
+          fi
+
+      - name: Build and Package All Mods in mods/
+        run: |
+          mkdir -p out_zips
+          git fetch --tags || true
+
+          for mod_dir in mods/*/; do
+            [ -d "$mod_dir" ] || continue
+            csproj=$(find "$mod_dir" -maxdepth 1 -name "*.csproj" | head -n 1)
+            modinfo="${mod_dir}modinfo.json"
+            [ -n "$csproj" ] && [ -f "$modinfo" ] || continue
+
+            mod_id=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).id)" "$modinfo")
+            version=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).version)" "$modinfo")
+            asm_name=$(basename "$csproj" .csproj)
+
+            echo "=== Building $mod_id v$version ($csproj) ==="
+            dotnet restore "$csproj" -p:RainWorldLibs="$GITHUB_WORKSPACE/refs"
+            dotnet build "$csproj" -c Release --no-restore -p:RainWorldLibs="$GITHUB_WORKSPACE/refs"
+
+            stage_dir="dist/$mod_id"
+            rm -rf "$stage_dir"
+            mkdir -p "$stage_dir/plugins"
+            cp "${mod_dir}bin/Release/net48/${asm_name}.dll" "$stage_dir/plugins/"
+            [ -f "${mod_dir}bin/Release/net48/${asm_name}.pdb" ] && cp "${mod_dir}bin/Release/net48/${asm_name}.pdb" "$stage_dir/plugins/"
+            cp "$modinfo" "$stage_dir/"
+            [ -f "${mod_dir}thumbnail.png" ] && cp "${mod_dir}thumbnail.png" "$stage_dir/"
+            [ -d "${mod_dir}sprites" ] && cp -r "${mod_dir}sprites" "$stage_dir/"
+            [ -d "${mod_dir}slugbase" ] && cp -r "${mod_dir}slugbase" "$stage_dir/"
+
+            zip_name="${mod_id}-v${version}.zip"
+            (cd dist && zip -r "../out_zips/${zip_name}" "$mod_id")
+
+            tag_name="${mod_id}-v${version}"
+            if ! git rev-parse -q --verify "refs/tags/${tag_name}" >/dev/null; then
+              echo "NEW_RELEASE_TAG=${tag_name}" >> "$GITHUB_ENV"
+              echo "NEW_RELEASE_ZIP=out_zips/${zip_name}" >> "$GITHUB_ENV"
+              echo "NEW_RELEASE_TITLE=${mod_id} v${version}" >> "$GITHUB_ENV"
+            fi
+          done
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rainworld-mods-builds
+          path: out_zips/*.zip
+
+      - name: Publish New Version to GitHub Releases
+        if: env.NEW_RELEASE_TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.NEW_RELEASE_TAG }}
+          name: ${{ env.NEW_RELEASE_TITLE }}
+          files: out_zips/*.zip
+          generate_release_notes: true

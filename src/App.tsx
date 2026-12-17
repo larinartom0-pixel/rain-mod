@@ -30,7 +30,7 @@ import {
 
 const STORAGE_KEY = 'rainforge_studio_mods_v2';
 const BUNDLE_REV_KEY = 'rainforge_studio_bundle_rev';
-const CURRENT_BUNDLE_REV = 'living-cycles-workflow-fix-2';
+const CURRENT_BUNDLE_REV = 'living-cycles-repo-sync-3';
 const LEGACY_STORAGE_KEY = 'rainforge_studio_mods_v1';
 const DEMO_MOD_IDS = new Set(['mod-echoes-iterator', 'mod-mossbound-slugcat']);
 
