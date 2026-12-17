@@ -299,6 +299,11 @@ export function buildLivingCyclesMod(): RainWorldMod {
         label: 'Після сну в притулку карма мандрівників оновлюється і зберігається в roster_slot_*.json',
         checked: false,
       },
+      {
+        id: 'lc-chk-8',
+        label: 'У режимі Сафарі в обраному регіоні спавняться до 4 мандрівників для спостереження за паркуром і боями',
+        checked: false,
+      },
     ],
     testLog:
       '[2026-12-17] Створено першу архітектуру Living Cycles v0.1.0. Готово до збірки через GitHub Actions та першого тесту в Rain World.',

@@ -29,6 +29,8 @@ import {
 } from './utils/templates';
 
 const STORAGE_KEY = 'rainforge_studio_mods_v2';
+const BUNDLE_REV_KEY = 'rainforge_studio_bundle_rev';
+const CURRENT_BUNDLE_REV = 'living-cycles-safari-1';
 const LEGACY_STORAGE_KEY = 'rainforge_studio_mods_v1';
 const DEMO_MOD_IDS = new Set(['mod-echoes-iterator', 'mod-mossbound-slugcat']);
 
@@ -39,13 +41,30 @@ function todayIso(): string {
 function loadInitialMods(): RainWorldMod[] {
   const starters = buildStarterMods();
   try {
+    const savedBundleRev = localStorage.getItem(BUNDLE_REV_KEY);
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as RainWorldMod[];
       if (Array.isArray(saved)) {
-        const savedIds = new Set(saved.map((m) => m.id));
-        const missingStarters = starters.filter((s) => !savedIds.has(s.id));
-        return [...saved, ...missingStarters];
+        const starterMap = new Map(starters.map((s) => [s.id, s]));
+        const merged = saved.map((mod) => {
+          const freshStarter = starterMap.get(mod.id);
+          if (freshStarter && savedBundleRev !== CURRENT_BUNDLE_REV) {
+            const existingChecklistIds = new Set(mod.testChecklist.map((t) => t.id));
+            const newChecks = freshStarter.testChecklist.filter((t) => !existingChecklistIds.has(t.id));
+            return {
+              ...freshStarter,
+              testChecklist: [...mod.testChecklist, ...newChecks],
+              testLog: mod.testLog || freshStarter.testLog,
+            };
+          }
+          return mod;
+        });
+
+        const mergedIds = new Set(merged.map((m) => m.id));
+        const missingStarters = starters.filter((s) => !mergedIds.has(s.id));
+        localStorage.setItem(BUNDLE_REV_KEY, CURRENT_BUNDLE_REV);
+        return [...merged, ...missingStarters];
       }
     }
 
@@ -54,10 +73,12 @@ function loadInitialMods(): RainWorldMod[] {
       const legacy = JSON.parse(legacyRaw) as RainWorldMod[];
       if (Array.isArray(legacy)) {
         const userMods = legacy.filter((m) => !DEMO_MOD_IDS.has(m.id));
+        localStorage.setItem(BUNDLE_REV_KEY, CURRENT_BUNDLE_REV);
         return [...userMods, ...starters];
       }
     }
 
+    localStorage.setItem(BUNDLE_REV_KEY, CURRENT_BUNDLE_REV);
     return starters;
   } catch {
     return starters;

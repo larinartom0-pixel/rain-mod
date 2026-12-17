@@ -727,25 +727,25 @@ namespace LivingCycles
         public override void Update()
         {
             base.Update();
-            if (hud.owner is Player owner && owner.room != null)
-            {
-                foreach (AbstractCreature abs in owner.room.abstractRoom.creatures)
-                {
-                    if (abs.realizedCreature is Player other &&
-                        WandererBrainRegistry.TryGetBrain(other, out WandererBrain brain))
-                    {
-                        if (!_labels.TryGetValue(other, out FLabel label))
-                        {
-                            label = new FLabel(RWCustom.Custom.GetFont(), "");
-                            hud.fContainers[1].AddChild(label);
-                            _labels[other] = label;
-                        }
+            Room activeRoom = GetActiveRoom();
+            if (activeRoom == null) return;
 
-                        string campaignTag = brain.Profile.CampaignId;
-                        string gesture = string.IsNullOrEmpty(brain.ActiveGestureLabel) ? "" : $" [{brain.ActiveGestureLabel}]";
-                        label.text = $"{campaignTag} · K{brain.Profile.Karma}{gesture}";
-                        label.isVisible = !other.dead && other.room == owner.room;
+            foreach (AbstractCreature abs in activeRoom.abstractRoom.creatures)
+            {
+                if (abs.realizedCreature is Player other &&
+                    WandererBrainRegistry.TryGetBrain(other, out WandererBrain brain))
+                {
+                    if (!_labels.TryGetValue(other, out FLabel label))
+                    {
+                        label = new FLabel(RWCustom.Custom.GetFont(), "");
+                        hud.fContainers[1].AddChild(label);
+                        _labels[other] = label;
                     }
+
+                    string campaignTag = brain.Profile.CampaignId;
+                    string gesture = string.IsNullOrEmpty(brain.ActiveGestureLabel) ? "" : $" [{brain.ActiveGestureLabel}]";
+                    label.text = $"{campaignTag} · K{brain.Profile.Karma}{gesture}";
+                    label.isVisible = !other.dead && other.room == activeRoom;
                 }
             }
         }
@@ -753,14 +753,15 @@ namespace LivingCycles
         public override void Draw(float timeStacker)
         {
             base.Draw(timeStacker);
-            if (!(hud.owner is Player owner) || owner.room == null) return;
-            Vector2 camPos = owner.room.game.cameras[0].pos;
+            Room activeRoom = GetActiveRoom();
+            if (activeRoom == null || activeRoom.game.cameras.Length == 0) return;
+            Vector2 camPos = activeRoom.game.cameras[0].pos;
 
             foreach (KeyValuePair<Player, FLabel> kv in _labels)
             {
                 Player p = kv.Key;
                 FLabel label = kv.Value;
-                if (p == null || p.dead || p.room != owner.room)
+                if (p == null || p.dead || p.room != activeRoom)
                 {
                     label.isVisible = false;
                     continue;
@@ -770,6 +771,17 @@ namespace LivingCycles
                 label.SetPosition(drawPos.x, drawPos.y + 38f);
                 label.color = new Color(0.45f, 0.9f, 0.98f, 0.88f);
             }
+        }
+
+        private Room GetActiveRoom()
+        {
+            if (hud.owner is Creature creature && creature.room != null)
+            {
+                return creature.room;
+            }
+            return hud.rainWorld?.processManager?.currentMainLoop is RainWorldGame game && game.cameras.Length > 0
+                ? game.cameras[0].room
+                : null;
         }
 
         public override void ClearSprites()

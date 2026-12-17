@@ -26,8 +26,7 @@ namespace LivingCycles
             On.Player.Die += Player_Die;
             On.Creature.Violence += Creature_Violence;
             On.SaveState.SessionEnded += SaveState_SessionEnded;
-            On.HUD.HUD.InitSinglePlayerHud += HUD_InitSinglePlayerHud;
-            On.HUD.HUD.InitMultiplayerHud += HUD_InitMultiplayerHud;
+            On.HUD.HUD.Update += HUD_Update;
         }
 
         public void OnDisable()
@@ -41,8 +40,7 @@ namespace LivingCycles
             On.Player.Die -= Player_Die;
             On.Creature.Violence -= Creature_Violence;
             On.SaveState.SessionEnded -= SaveState_SessionEnded;
-            On.HUD.HUD.InitSinglePlayerHud -= HUD_InitSinglePlayerHud;
-            On.HUD.HUD.InitMultiplayerHud -= HUD_InitMultiplayerHud;
+            On.HUD.HUD.Update -= HUD_Update;
         }
 
         private void RainWorld_OnModsInit(On.RainWorld.orig_OnModsInit orig, RainWorld self)
@@ -71,14 +69,23 @@ namespace LivingCycles
             }
         }
 
+        private static bool IsSupportedWorldMode(RainWorldGame game)
+        {
+            if (game == null) return false;
+            return game.IsStorySession || (game.IsArenaSession && game.rainWorld != null && game.rainWorld.safariMode);
+        }
+
         private void RainWorldGame_ctor(On.RainWorldGame.orig_ctor orig, RainWorldGame self, ProcessManager manager)
         {
             orig(self, manager);
-            if (self.IsStorySession && Roster != null && CoopSlots != null)
+            if (IsSupportedWorldMode(self) && Roster != null && CoopSlots != null)
             {
                 int saveSlot = self.rainWorld?.options?.saveSlot ?? 0;
                 Roster.LoadOrCreateRoster(saveSlot, self);
-                CoopSlots.SetupSessionSlots(self);
+                if (self.IsStorySession)
+                {
+                    CoopSlots.SetupSessionSlots(self);
+                }
             }
         }
 
@@ -94,16 +101,17 @@ namespace LivingCycles
         private void World_LoadWorld(On.World.orig_LoadWorld orig, World self, SlugcatStats.Name slugcatNumber, System.Collections.Generic.List<AbstractRoom> abstractRoomsList, int[] swarmRooms, int[] shelters, int[] gates)
         {
             orig(self, slugcatNumber, abstractRoomsList, swarmRooms, shelters, gates);
-            if (self.game != null && self.game.IsStorySession && Options != null && Options.WorldModeEnabled)
+            if (IsSupportedWorldMode(self.game) && Options != null && Options.WorldModeEnabled)
             {
-                Roster?.PopulateRegionWanderers(self);
+                bool safariShowcase = self.game.IsArenaSession && (self.game.rainWorld?.safariMode ?? false);
+                Roster?.PopulateRegionWanderers(self, safariShowcase);
             }
         }
 
         private void Room_Loaded(On.Room.orig_Loaded orig, Room self)
         {
             orig(self);
-            if (self.game != null && self.game.IsStorySession && Options != null && Options.WorldModeEnabled)
+            if (IsSupportedWorldMode(self.game) && Options != null && Options.WorldModeEnabled)
             {
                 Roster?.EnsureRoomWanderersRealized(self);
             }
@@ -162,19 +170,11 @@ namespace LivingCycles
             }
         }
 
-        private void HUD_InitSinglePlayerHud(On.HUD.HUD.orig_InitSinglePlayerHud orig, global::HUD.HUD self, RoomCamera cam)
+        private void HUD_Update(On.HUD.HUD.orig_Update orig, global::HUD.HUD self)
         {
-            orig(self, cam);
-            if (Options != null && Options.ShowKarmaIndicators.Value)
-            {
-                self.AddPart(new WandererHudIndicator(self));
-            }
-        }
-
-        private void HUD_InitMultiplayerHud(On.HUD.HUD.orig_InitMultiplayerHud orig, global::HUD.HUD self, RoomCamera cam)
-        {
-            orig(self, cam);
-            if (Options != null && Options.ShowKarmaIndicators.Value)
+            orig(self);
+            if (Options != null && Options.ShowKarmaIndicators.Value &&
+                self.parts != null && !self.parts.Exists(part => part is WandererHudIndicator))
             {
                 self.AddPart(new WandererHudIndicator(self));
             }
@@ -581,23 +581,36 @@ namespace LivingCycles
             };
         }
 
-        public void PopulateRegionWanderers(World world)
+        public void PopulateRegionWanderers(World world, bool safariShowcase = false)
         {
             string regionName = world.name;
             int[] shelters = world.shelters;
             if (shelters == null || shelters.Length == 0) return;
 
+            int safariPlaced = 0;
             foreach (WandererProfile profile in _data.Wanderers)
             {
-                if (!profile.IsAlive || profile.CurrentRegion != regionName) continue;
+                if (!profile.IsAlive) continue;
 
-                AbstractRoom shelterRoom = world.GetAbstractRoom(profile.CurrentShelterRoom)
-                    ?? world.GetAbstractRoom(shelters[_rng.Next(shelters.Length)]);
+                // In Safari Mode, relocate up to 4 wanderers directly into the chosen Safari region for quick testing
+                if (!safariShowcase && profile.CurrentRegion != regionName) continue;
+                if (safariShowcase && safariPlaced >= 4) break;
 
-                if (shelterRoom == null) continue;
-                profile.CurrentShelterRoom = shelterRoom.name;
+                AbstractRoom targetRoom = safariShowcase
+                    ? world.GetAbstractRoom(shelters[safariPlaced % shelters.Length])
+                    : (world.GetAbstractRoom(profile.CurrentShelterRoom) ?? world.GetAbstractRoom(shelters[_rng.Next(shelters.Length)]));
 
-                WorldCoordinate spawnCoord = new WorldCoordinate(shelterRoom.index, 12, 12, 0);
+                if (targetRoom == null) continue;
+                if (!safariShowcase)
+                {
+                    profile.CurrentShelterRoom = targetRoom.name;
+                }
+                else
+                {
+                    safariPlaced++;
+                }
+
+                WorldCoordinate spawnCoord = new WorldCoordinate(targetRoom.index, 12, 12, 0);
                 AbstractCreature abs = new AbstractCreature(
                     world,
                     StaticWorld.GetCreatureTemplate(CreatureTemplate.Type.Slugcat),
@@ -609,7 +622,7 @@ namespace LivingCycles
                 // Initialize state as full-size NPC Slugcat from the profile's campaign
                 SlugcatStats.Name slugName = new SlugcatStats.Name(profile.CampaignId, false);
                 abs.state = new PlayerState(abs, -1, slugName, false);
-                shelterRoom.AddEntity(abs);
+                targetRoom.AddEntity(abs);
                 _spawnedProfiles[abs] = profile;
             }
         }
