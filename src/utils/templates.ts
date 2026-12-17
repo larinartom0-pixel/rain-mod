@@ -48,35 +48,23 @@ export function generateCsproj(params: {
   builderConfig: BuilderConfig;
 }): string {
   const { assemblyName, version, builderConfig } = params;
-  const referenceBlock =
+  const bepinexSource =
     builderConfig.refMode === 'nuget'
-      ? `  <ItemGroup>
+      ? `  <PropertyGroup>
+    <RestoreAdditionalProjectSources>
+      https://api.nuget.org/v3/index.json;
+      https://nuget.bepinex.dev/v3/index.json
+    </RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="BepInEx.BaseLib" Version="${builderConfig.bepinexVersion}" PrivateAssets="all" />
-    <PackageReference Include="RainWorld.Refs" Version="1.9.*" PrivateAssets="all" />
   </ItemGroup>`
       : `  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="BepInEx">
-      <HintPath>refs/BepInEx.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>refs/PUBLIC-Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="HOOKS-Assembly-CSharp">
-      <HintPath>refs/HOOKS-Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>refs/UnityEngine.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>refs/UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.JSONSerializeModule">
-      <HintPath>refs/UnityEngine.JSONSerializeModule.dll</HintPath>
+      <HintPath>$(RainWorldLibs)/BepInEx.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>`;
@@ -91,9 +79,37 @@ export function generateCsproj(params: {
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <DebugType>${builderConfig.includePdb ? 'portable' : 'none'}</DebugType>
+    <RainWorldLibs Condition="'$(RainWorldLibs)' == ''">refs</RainWorldLibs>
   </PropertyGroup>
 
-${referenceBlock}
+${bepinexSource}
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" Condition="Exists('$(RainWorldLibs)/PUBLIC-Assembly-CSharp.dll')">
+      <HintPath>$(RainWorldLibs)/PUBLIC-Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp" Condition="!Exists('$(RainWorldLibs)/PUBLIC-Assembly-CSharp.dll')">
+      <HintPath>$(RainWorldLibs)/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HOOKS-Assembly-CSharp">
+      <HintPath>$(RainWorldLibs)/HOOKS-Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(RainWorldLibs)/UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(RainWorldLibs)/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule">
+      <HintPath>$(RainWorldLibs)/UnityEngine.JSONSerializeModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 </Project>
 `;
 }
@@ -104,29 +120,22 @@ export function generateGithubWorkflow(params: {
   builderConfig: BuilderConfig;
 }): string {
   const { modId, assemblyName, builderConfig } = params;
-  const restoreNote =
-    builderConfig.refMode === 'nuget'
-      ? `      - name: Restore dependencies
-        run: dotnet restore`
-      : `      - name: Verify local refs folder
-        run: |
-          if [ ! -d "refs" ]; then
-            echo "Missing refs/ directory with publicized Rain World DLLs"
-            exit 1
-          fi`;
 
   return `name: Build & Release Rain World Mod
 
 on:
   push:
+    branches:
+      - "main"
+      - "master"
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Release version tag (e.g. 1.0.0)"
+        description: "Release version (e.g. 0.1.0)"
         required: false
-        default: "dev"
+        default: "0.1.0"
 
 permissions:
   contents: write
@@ -144,7 +153,22 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-${restoreNote}
+      - name: Prepare Rain World Reference DLLs
+        env:
+          RAINWORLD_REFS_URL: \${{ secrets.RAINWORLD_REFS_URL }}
+        run: |
+          mkdir -p refs
+          if [ -n "$RAINWORLD_REFS_URL" ]; then
+            curl -L "$RAINWORLD_REFS_URL" -o refs.zip
+            unzip -o refs.zip -d refs
+          fi
+          if [ ! -f "refs/Assembly-CSharp.dll" ] && [ ! -f "refs/PUBLIC-Assembly-CSharp.dll" ]; then
+            echo "::error::Missing Rain World DLLs in refs/! Add PUBLIC-Assembly-CSharp.dll (or Assembly-CSharp.dll), HOOKS-Assembly-CSharp.dll, UnityEngine.dll, UnityEngine.CoreModule.dll, and UnityEngine.JSONSerializeModule.dll to refs/ or set the RAINWORLD_REFS_URL secret."
+            exit 1
+          fi
+
+      - name: Restore dependencies
+        run: dotnet restore ${assemblyName}.csproj
 
       - name: Build BepInEx Plugin (Release)
         run: dotnet build ${assemblyName}.csproj -c Release --no-restore
@@ -152,16 +176,23 @@ ${restoreNote}
       - name: Assemble Rain World Mod Package
         run: |
           VERSION="\${GITHUB_REF_NAME#v}"
-          if [ -z "$VERSION" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
-            VERSION="\${{ github.event.inputs.release_version }}"
+          if [ -z "$VERSION" ] || [ "$GITHUB_REF_NAME" = "main" ] || [ "$GITHUB_REF_NAME" = "master" ]; then
+            VERSION="\${{ github.event.inputs.release_version || 'dev' }}"
           fi
           mkdir -p dist/${modId}/plugins
           cp bin/Release/${builderConfig.targetFramework}/${assemblyName}.dll dist/${modId}/plugins/
+          [ -f bin/Release/${builderConfig.targetFramework}/${assemblyName}.pdb ] && cp bin/Release/${builderConfig.targetFramework}/${assemblyName}.pdb dist/${modId}/plugins/
           cp modinfo.json dist/${modId}/
           [ -f thumbnail.png ] && cp thumbnail.png dist/${modId}/
           [ -d sprites ] && cp -r sprites dist/${modId}/
           [ -d slugbase ] && cp -r slugbase dist/${modId}/
           cd dist && zip -r ../${modId}-v\${VERSION}.zip ${modId}
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${modId}-build
+          path: ${modId}-v*.zip
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

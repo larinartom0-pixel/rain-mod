@@ -94,7 +94,7 @@ export function GitHubBuilderWorkspace({
 
             <div>
               <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                Джерело DLL-залежностей Rain World
+                Джерело BepInEx та DLL-файлів Rain World
               </span>
               <div className="grid grid-cols-2 gap-2 p-1 bg-[#0B0F14] border border-slate-800 rounded-md">
                 <button
@@ -106,7 +106,7 @@ export function GitHubBuilderWorkspace({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  NuGet (RainWorld.Refs)
+                  NuGet BepInEx + refs/
                 </button>
                 <button
                   type="button"
@@ -117,13 +117,13 @@ export function GitHubBuilderWorkspace({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Папка refs/ у Git
+                  Усі DLL з refs/
                 </button>
               </div>
-              <p className="text-xs text-slate-400 mt-2">
+              <p className="text-xs text-slate-400 mt-2 leading-relaxed">
                 {mod.builderConfig.refMode === 'nuget'
-                  ? 'GitHub сам завантажить публічні пакети BepInEx.BaseLib та RainWorld.Refs під час білду.'
-                  : 'Використовує DLL з папки refs/ вашого репозиторію (Assembly-CSharp, BepInEx, UnityEngine).'}
+                  ? 'BepInEx.BaseLib качається з nuget.bepinex.dev, а ігрові DLL (PUBLIC-Assembly-CSharp.dll, HOOKS-Assembly-CSharp.dll, UnityEngine*.dll) беруться з папки refs/ або секрету RAINWORLD_REFS_URL.'
+                  : 'Усі DLL включно з BepInEx.dll беруться з папки refs/ у корені репозиторію.'}
               </p>
             </div>
 

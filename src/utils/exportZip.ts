@@ -14,22 +14,23 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 
 export async function downloadModZip(mod: RainWorldMod): Promise<void> {
   const zip = new JSZip();
-  const rootFolder = zip.folder(mod.modId);
-  if (!rootFolder) return;
 
+  // Place files at repository root so .github/workflows/release.yml and .csproj work immediately on GitHub
   for (const file of mod.files) {
-    rootFolder.file(file.path, file.content);
+    const cleanPath = file.path.replace(/^\/+/, '');
+    zip.file(cleanPath, file.content);
   }
 
   for (const sprite of mod.sprites) {
     try {
+      const cleanPath = sprite.path.replace(/^\/+/, '');
       if (sprite.src.startsWith('data:image/')) {
-        rootFolder.file(sprite.path, dataUrlToUint8Array(sprite.src));
+        zip.file(cleanPath, dataUrlToUint8Array(sprite.src));
       } else if (sprite.src) {
         const res = await fetch(sprite.src);
         if (res.ok) {
           const blob = await res.blob();
-          rootFolder.file(sprite.path, blob);
+          zip.file(cleanPath, blob);
         }
       }
     } catch {
@@ -41,7 +42,7 @@ export async function downloadModZip(mod: RainWorldMod): Promise<void> {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${mod.modId}-v${mod.version}.zip`;
+  link.download = `${mod.modId}-v${mod.version}-repo.zip`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
